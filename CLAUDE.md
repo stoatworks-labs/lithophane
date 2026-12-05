@@ -44,9 +44,10 @@ reconstruction (`Shaders.cpp`: spread, pass, `level()`), the intermediates' form
   by name: there is no default path, and no oxbow is a failure); every check at 1280x720 and
   320x180; every check again on Apple's software renderer at 320x180; `--offline`; the alpha
   check and Back Light's default on Arena's clips; `--pipe`; the negative controls; the
-  mutants; the sweep; the bench). `KEEP_BUILD=1` reuses `build-verify/`. It needs Resolume
+  mutants; the sweep; "Arena presets"; the bench). `KEEP_BUILD=1` reuses `build-verify/`. It needs Resolume
   Arena's demo clips in `/Applications/Resolume Arena/media`.
-- Every check at once: `./build/lptest --all`. One at a time (`--size WxH`: that raster alone):
+- Every check at once: `./build/lptest --all` (12 checks). One at a time (`--size WxH`: that
+  raster alone):
   - **No GL**: `--model` (the materials back to the spec's table, the transport coefficients,
     the profile against the harness's own sum, the closed-form moments against quadrature, the
     fit's L1 and variance, the kernels, the B-spline against the true Gaussian, 300 frame
@@ -61,9 +62,22 @@ reconstruction (`Shaders.cpp`: spread, pass, `level()`), the intermediates' form
   - **Host**: `--edges` (flat to the frame's edges; one-sided slopes there), `--alpha`,
     `--clock` (host time never read), `--resize` (no state), `--glstate`, `--robust` (a wild
     clip renders as its tamed copy; every control at its ends is finite; Mix 0 is the clip).
+    `--alpha` takes the input as premultiplied (a half-alpha grey carves as the opaque grey);
+    `--glstate` dirties program, 11 texture units, draw/read framebuffers, renderbuffer, blend
+    equation and pack/unpack state over three frames and another instance's InitGL/DeInitGL.
+  - **Resolume's habits**: `--construct` (the first constructor under 1 ms, no folder; InitGL
+    makes the log folder under `it's a log`), `--switch` (the first frame at each Material
+    costs a frame, not a fit). **`--switch` only measures something run on its own**: the
+    tables are fitted once per process. **`--construct` only checks the log folder if nothing
+    earlier in the process opened the log** (it says so): run it alone too.
 - The checks can fail: `./build/lptest --negative` (16 wrong models), `tools/mutate.sh`
   (54 mutants, arm64, 320x180 unless a mutant names its raster, perl alarm at 600 s; `ONLY=n`
   runs one; set TMPDIR first).
+- Arena presets: edit `presets/arena.json`, then `python3 arena_presets.py build <repo>` from
+  `~/Projects/infrastructure/stoatworks-backend/resolume-presets` writes
+  `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`; verify.sh's "Arena
+  presets" step checks they are current; `arena_presets.py harvest` re-reads the control list
+  from a running Arena into `presets/arena-schema.json`. Details in AGENTS.md.
 - No dead controls: `python3 tools/sweep.py` (each control in a context where it acts;
   `--bare` drops the context).
 - Render cost: `./build/lptest --bench` (720p, 1080p, one 4K run).
@@ -88,6 +102,15 @@ reconstruction (`Shaders.cpp`: spread, pass, `level()`), the intermediates' form
   `noise1`–`noise4`, `any far near fixed half`) must not be identifiers, and nothing writes
   `M_PI`; `verify.sh` greps for both. Every sampler a shader declares gets a complete texture
   bound, read or not, or Apple's driver logs "unloadable".
+- **Premultiplied in and out** (v0.1.1): the carve and the composite hold each channel to α;
+  never multiply the clip by α again or divide the output by it.
+- **Never start a thread from a plugin constructor or a static** (dlclose holds dyld's loader
+  lock while static destructors run: Arena deadlocks at startup). Slow one-time work goes in
+  the first InitGL: all four materials' tables are fitted there (~0.2 s once a process). The
+  constructor's only other work is the preset installer, which does nothing outside
+  Resolume; inside it, the first constructor writes the bundled presets.
+- `ScopedGLState` wraps ProcessOpenGL, InitGL and DeInitGL; `kUnitsUsed` must equal
+  `SavedGLState::kUnits` (static_assert).
 - Override `SetTextParameter` to return `FF_SUCCESS` for the About block, or no host can
   instantiate the plugin.
 - `lithophane_core` is an OBJECT library: the plugin registers itself from a file-scope
@@ -115,14 +138,15 @@ reconstruction (`Shaders.cpp`: spread, pass, `level()`), the intermediates' form
   push to main, by hand `cf-run npx wrangler deploy`. `demo/shaders.js` is a copy (after a
   shader change: `python3 demo/tools/check_shaders.py --write`); `demo/plate.js` and
   `demo/port.js` are hand ports of Plate.cpp, Controls.cpp and Lithophane.cpp: change them with
-  the C++, then `check_shaders.py --hashes` and `demo/tools/crosscheck/crosscheck.py` (Chrome and
+  the C++ (no wasm here), then `check_shaders.py --hashes` and `demo/tools/crosscheck/crosscheck.py` (Chrome and
   a GPU; figures in AGENTS.md). `verify.sh` fails on drift. `demo/vendor/` is the shared kit:
   never edit it. Keep the photosensitivity note at the top of the page.
 
 ## Diagnostics
 
-`source/Diag.{h,cpp}`: log file only, no crash handler (this runs inside Resolume). Each
-material's fit logs its worst L1 distance once per process.
+`source/Diag.{h,cpp}`: log file only, no crash handler (this runs inside Resolume). The folder
+is made with mkdir(2), one component at a time, in InitGL (or by the preset installer's first
+log line), never by a shell. Each material's fit logs its worst L1 distance once per process.
 
     ~/Library/Logs/lithophane/lithophane.YYYY-MM-DD.log
     %LOCALAPPDATA%\lithophane\logs\lithophane.YYYY-MM-DD.log

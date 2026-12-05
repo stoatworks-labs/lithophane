@@ -8,6 +8,13 @@ Light's default. `CLAUDE.md` has the commands; the spec is
 this repo (no As-built section: where the build departed from the first draft, the spec was
 changed, and the changes are listed below).
 
+Public at github.com/stoatworks-labs/lithophane, released at **v0.1.0** on 2026-11-18.
+**v0.1.1** (2026-12-05) takes the clip as premultiplied, fits every material in the first
+InitGL, puts back all of the host's GL state, makes the log folder with mkdir(2) and adds six
+Arena-native presets (*Resolume's habits, found for v0.1.1* and *Arena-native presets*,
+below). On macOS Resolume has only driven v0.1.1 through its REST API (the presets); v0.1.1
+on Windows: WINDOWS_PENDING.
+
 ## The idea
 
 **A plate of porcelain is thick where the picture is dark and thin where it is light; a lamp
@@ -60,10 +67,14 @@ metal relief: its normal convention is matched, nothing else) and `contour` (lum
   to Facing Viewer (the printing guides; no porcelain source says). Light Angle 135° and
   Elevation 45° are **chosen**.
 - **Back Light's default from the demo clips**: the median over 33 clips of the p99 brightest
-  output channel is 1 at the default plate. 7.2146; range 0–16.
-- **Output alpha mix(α, 1, Mix)**, the premultiplied mix as convergence, Mix 0 the clip
-  untouched (NaN and all). The thickness comes from the premultiplied clip, so a transparent
-  pixel is the thickest porcelain.
+  output channel is 1 at the default plate. **7.1369** from v0.1.1 (v0.1.0's 7.2146 was
+  measured with the clip multiplied by α twice: below); range 0–16.
+- **Output alpha mix(α, 1, Mix)**, Mix 0 the clip untouched (NaN and all). **Premultiplied in
+  and out** from v0.1.1 (Arena hands an effect premultiplied colour): the carve takes each
+  channel held to α (`min( rgb, a )`) as the clip over black, so a transparent pixel is the
+  thickest porcelain and a soft edge is carved as it shows; the composite is clip·(1 − m) +
+  plate·m, the clip held to α the same way. v0.1.0 treated the colour as straight and
+  multiplied by α again.
 - **Nothing moves and nothing is kept**: no clock is read; the only thing kept between frames is
   the plan, a pure function of the controls and the raster.
 - **A wild clip is tamed** before anything multiplies: NaN to 0, then clamped to 0..1.
@@ -133,6 +144,72 @@ Each was made in the spec as well; the spec's status line says so.
   sampler with no complete texture bound, read or not; seen here while the passes were
   being built. Every sampler now gets one.
 
+### Resolume's habits, found for v0.1.1
+
+- **Premultiplied input.** v0.1.0 decoded the clip and then multiplied by α, so a soft or keyed
+  edge was carved darker (thicker) than it shows, and the Mix blend divided by the mixed alpha
+  as if the output were straight. Now the carve and the composite hold each channel to α and
+  stay premultiplied (above). Opaque clips are unchanged at Mix 1. The median demo clip,
+  Trinity_09, has soft alpha edges, so Back Light's default moved: 7.2146 → 7.1369, opaque
+  clips about 1.1% dimmer at the default. `--alpha` gained a premultiplied grey 0.25 at α 0.5
+  that must carve bit for bit as an opaque grey 0.25; the negative control is now "the clip's
+  colour weighted by its alpha again (taken as straight)", v0.1.0's model. The clips' alpha
+  check passed on v0.1.0 too: it only paints under α = 0.
+- **A fit on the render thread.** Each material's table (`plate::TableFor`, ~70 ms of CPU) was
+  fitted the first time a frame read it, so choosing a Material live dropped frames. All four
+  are now fitted in InitGL (~0.2 s, once per process: `TableFor` keeps them), synchronously.
+  `--switch` checks the first frame at each Material costs at most 1.5 × a steady frame +
+  20 ms. **It only measures something run on its own**: the tables are fitted once per
+  process, so after any earlier check has fitted them there is nothing left to catch.
+- **GL state.** `SavedGLState` now saves and restores the program, textures on all 11 units the
+  passes bind (`kUnitsUsed`, static_assert'ed equal to `SavedGLState::kUnits`), draw and read
+  framebuffers, the renderbuffer, the blend equation and the pixel pack buffer and stores, as
+  well as what v0.1.0 kept; InitGL and DeInitGL are wrapped too (compiling, the vertex array
+  and the table texture move the host's bindings). `--glstate` dirties all of it, a host
+  vertex array bound, over three frames and a second instance's InitGL and DeInitGL.
+- **The log folder by shell.** `Diag.cpp` ran `std::system( "mkdir -p '...'" )`: 3–8 ms, a
+  fork inside the host, and a quote in the path (an apostrophe in the user's folder) ended the
+  shell's quoting so nothing was made. Now mkdir(2) one component at a time. `--construct`
+  checks the first constructor is under 1 ms and makes no folder, then that InitGL makes
+  `…/it's a log/lithophane` and logs `initialised`. **It only checks the folder if nothing
+  earlier in the process opened the log** (it says so and skips that half): run it alone.
+- **The constructor and threads (the fleet's trap).** Never start a thread from a plugin
+  constructor or a static, and never hold one in a static: Arena's scan runs FF_INITIALISE,
+  FF_DEINITIALISE and dlclose on the main thread, and dlclose holds dyld's loader lock while
+  static destructors run, so a static thread waiting on work that wants the lock deadlocks
+  Arena at startup. Slow one-time work goes in the first InitGL, as the fit now does. Nothing
+  here starts a thread. **The preset installer does run from the constructor**:
+  `stoatworks::arena_presets::installBundled( &presetLog )` is its last line, once per process,
+  and returns at once outside Arena/Avenue, which is all `--construct` sees. Inside Resolume
+  the process's first constructor writes any missing preset XML, and `presetLog` calls
+  `diag::init` (mkdir(2)) so its line is not lost. That disk work is the kit's design, shared
+  with the fleet, and is not timed in Resolume.
+- **Known, left alone.** Apple's software renderer takes about 5 s a frame at 720p (the blurs
+  at full resolution); at 4K the RGBA32F intermediates are about 0.8 GB.
+
+## Arena-native presets
+
+Six presets in Resolume's own menu, Arena-only (there is no Preset control): Night Light (the
+defaults), Daylight Relief, Raking Light, PLA Print, Deep Clay Shade and Feldspar Glow. They set
+every control but Mix; `keep` is Mix and Opacity (Arena's own, for an effect). Nothing moves
+over time, so none flashes of itself.
+
+- **Edit `presets/arena.json`** (host 0..1 values for sliders, option names for options), then
+  run `python3 arena_presets.py build <repo>` from
+  `~/Projects/infrastructure/stoatworks-backend/resolume-presets`. It writes
+  `presets/arena/Video Effects/SW Lithophane/*.xml`, which `cmake/ArenaPresets.cmake` compiles
+  into the plugin (`source/ArenaPresets.{h,cpp}`, the kit's installer). Commit both.
+- `tools/verify.sh`'s "Arena presets" step runs `arena_presets.py build . --check`: it fails if
+  the XML is stale, and skips (saying UNCHECKED) on a machine without the backend checkout
+  (`ARENA_PRESETS_KIT` overrides the kit's path).
+- `arena_presets.py harvest` re-reads the control list from a running Arena into
+  `presets/arena-schema.json`; do it when a control is added, renamed or moved.
+- In Resolume the plugin writes them, on first load, into `Documents/Resolume Arena/Presets/
+  Video Effects/SW Lithophane/` (Avenue's own folders in Avenue), replacing only presets it
+  wrote and the user hasn't edited; `STOATWORKS_ARENA_PRESETS=off` stops it.
+- Plate Width is millimetres across the frame, so a preset's blur is the same share of the
+  picture at any raster and three times as many pixels at 4K as at 720p.
+
 ## Verified, and assumed
 
 Verified, by `OXBOW=... tools/verify.sh` on 16 November 2026 (numbers in README's Status):
@@ -191,22 +268,44 @@ Every claim, its number at 1280 × 720 (320 × 180) and its tolerance's source:
 - **Alpha** (`--alpha`): alpha off mix(α, 1, Mix) by 0 at Mix 1 and 4.5e-8 at Mix 0.5 (1e-6, a
   few float roundings); white under α = 0 changes 0 values at Mix 1 and 0.5; Mix 0 the clip, 0
   values differ; Mix 0.5's colour off the premultiplied mix by 1.5e-7 (1.4e-7) (1e-6). On
-  Arena's clips (`tools/clips.py alpha`): BattleWeapon_Tank_09 (60% fully transparent) and Ethnik2 (50%), 20 frames at 320 × 180: alpha 255 at Mix 1, within 0.50 codes of a/2 + 127.5 at Mix 0.5 (0.5, the byte's rounding), 0 output bytes changed by white under every transparent pixel at Mix 1 and 0.5; the negative control (white on about 200 opaque pixels) shows on both clips.
+  Arena's clips (`tools/clips.py alpha`): BattleWeapon_Tank_09 (60% fully transparent) and Ethnik2 (50%), 20 frames at 320 × 180: alpha 255 at Mix 1, within 0.50 codes of a/2 + 127.5 at Mix 0.5 (0.5, the byte's rounding), 0 output bytes changed by white under every transparent pixel at Mix 1 and 0.5; the negative control (white on about 200 opaque pixels) shows on both clips. v0.1.1 adds a premultiplied grey 0.25 at α 0.5 against an opaque grey 0.25 at Mix 1: 0 values differ (bit-exact); Mix 0.5 is now checked against min(colour, α)·½ + the Mix 1 render·½.
 - **No state** (`--resize`, 1280 × 720 → 320 × 180, Front Light on): 0 of 230 400 values differ
   from a fresh instance. Exact.
 - **No time** (`--clock`, six frames from 0, from 4.99e8 ms and jumping back): 0 of 44 236 800
   (2 764 800) values differ. Exact.
 - **The host's GL state** (`--glstate`): 0 things not put back, GL errors included. Exact.
+  From v0.1.1 over 19 queried items plus the viewport, blend enable, clear colour and the
+  texture on each of 11 units, through three frames and a second instance's InitGL and
+  DeInitGL.
+- **Construct** (`--construct`, v0.1.1): the first constructor under 1 ms and no folder made;
+  InitGL makes the log folder under `it's a log` and logs `initialised`.
+- **Switch** (`--switch`, v0.1.1): the first frame at each Material within 1.5 × the steady
+  median + 20 ms, at both rasters.
 - **Robustness** (`--robust`): the wild clip renders as its tamed copy, 0 values differ; 21
   renders with one control at an end, 0 with a non-finite value; Mix 0 hands the wild clip
   through byte for byte. Exact.
-- **Back Light's default** (`tools/clips.py defaults`): 33 clips at the default plate and Back Light 1, 640 × 360, 30 frames from 1 s: p99 brightest channel 0.0673 … 0.4787, median 0.138607, so 1 / median = 7.2146; the default as read back from the binary (four decimals of the host's 0..1) is 7.2144, off by 0.00024 against 0.00090 (--list's four decimals times 16, the source's four decimals, the p99 histogram's bin); there the median clip's p99 brightest channel is 0.999996 (4.0e-6 off 1 against 2.3e-5: the same, the encode and decode); every clip under 1 at Back Light 1, so the percentile scales exactly; the median clip (Trinity_09) at 0.999 of the default is under 1 (0.998968). Its p99 luminance there is 0.8177.
+- **Back Light's default** (`tools/clips.py defaults`, v0.1.1, 2026-12-05): 33 clips at the default plate and Back Light 1, 640 × 360, 30 frames from 1 s: p99 brightest channel 0.0673 … 0.4787, median 0.140117, so 1 / median = 7.1369; the default as read back from the binary (four decimals of the host's 0..1) is 7.1376, off by 0.00071 against 0.00090 (--list's four decimals times 16, the source's four decimals, the p99 histogram's bin); there the median clip's p99 brightest channel is 1.000000 (0 off 1 against 2.3e-5: the same, the encode and decode); every clip under 1 at Back Light 1, so the percentile scales exactly; the median clip (Trinity_09) at 0.999 of the default is under 1 (0.999098). Its p99 luminance there is 0.8182. (v0.1.0, with α applied twice: median 0.138607, 7.2146.)
+
+### Added for v0.1.1 (2026-12-05, same machine)
+
+`tools/verify.sh` all green against a fresh universal build (v0.1.1 in the plist, ad-hoc
+signed, oxbow reads and renders it): 12 checks in `--all`, every one at both rasters and on
+the software renderer (`--switch` one measurement there); the alpha check on Arena's clips;
+Back Light's default at 7.1369 (above); the pipe; **16 of 16** negative controls and **54 of
+54** mutants caught; the sweep 11 controls, 0 dead (3 dead bare, as before); the "Arena
+presets" step; GPU median 2.31 / 4.45 / 10.91 ms at 720p / 1080p / 4K at the defaults, 2.24 /
+4.98 ms with the most groups.
 
 Assumed or chosen, not measured: σ_a from k (σ_tr = k); White PLA's k and μs′; one
 wavelength per channel; the column approximation (the relief side has no effect under back
 light); the weight 100 on the fit's constraint rows; kActiveWeight 1e-5; Light Angle 135° and
 Elevation 45°; Facing Viewer as the default; the lamp white and uniform; a dark room behind a
 front-lit plate.
+
+In Resolume (2026-12-05, v0.1.1): Arena 7.29 on this Mac over REST loaded it, listed all six
+Arena presets and recalled each exactly (`arena_presets.py check`), and drew each as a still on
+a test picture (`arena_presets.py shots`, a contact sheet); none was watched moving. v0.1.1 on
+Windows: WINDOWS_PENDING.
 
 In Resolume (2026-11-18, v0.1.0): the Arena gate on win-lab (7.27.1, llvmpipe) passed 9 of 9,
 all 12 valued controls live, with the three front-light controls held front-lit
@@ -216,7 +315,8 @@ every control, gave exactly 0.0 for Relief Side under back light alone and hande
 at Mix 0. The README's Status has the figures. Windows is built by CI, and `tools/wincheck.ps1`
 loads the DLL as a host does.
 
-Not done: a show, Avenue, a GPU on Windows, timing inside Resolume; presets, an OpenFX port
+Not done: a show, Avenue, a GPU on Windows, timing inside Resolume, an alpha clip in Resolume;
+an OpenFX port
 (the browser demo is a port, not the plugin: see Browser demo); a lithophane photographed
 against the render. The user guide is `docs/USER-GUIDE.md`, built to the website by
 stoatworks-website's `scripts/build_guides.py`.
@@ -238,6 +338,11 @@ One line per check. Apple's software renderer at 320 × 180 passes every one of 
 - `--clock`, `--resize`: compare the plugin with itself, so they hold wherever one driver is
   deterministic run to run.
 - `--glstate`: whatever the driver reports.
+- `--construct`: wall time and the file system, no pixels; the 1 ms bound is loose for a
+  constructor that does nothing outside Resolume.
+- `--switch`: wall time, glFinish'd, against the same driver's steady frame; holds on a slow
+  renderer because the limit scales with it. Only meaningful run alone (the fit is once per
+  process).
 - `--robust`: relies on the tame coming before anything multiplies. NaN is found by its bits
   (`floatBitsToUint`), not by `isnan`, so a compiler that assumes no NaN can't drop the test,
   and clamp takes ±inf to 0 and 1. Both renderers here pass it bit for bit.
@@ -260,7 +365,7 @@ caught:
 | front | the relief side ignored | 2 |
 | edges | black past the frame's edge | 6 |
 | alpha | the clip's alpha passed through | 2 |
-| alpha | the thickness from the clip's straight colour | 2 |
+| alpha | the clip's colour weighted by its alpha again (taken as straight) | 2 |
 | clock | the light's angle turned by the host's clock | 2 |
 | resize | the first raster's pitch kept across a resize | 1 |
 | glstate | the host's GL state not put back | 2 |
@@ -268,8 +373,9 @@ caught:
 
 `tools/mutate.sh`: 54 one-character mutants of the shipped GLSL (34) and C++ (20), arm64,
 320 × 180 unless the mutant names its raster, a perl alarm at 600 s (a timeout counts as
-caught). All 54 caught. GLSL: the sRGB decode's exponent and the encode's offset, the clip's
-light divided by α, a NaN read as 1, Linear Depth's luma weight, Linear Light's thickness the
+caught). All 54 caught (v0.1.1 too, with the alpha mutants moved to the new lines). GLSL: the
+sRGB decode's exponent and the encode's offset, the carved colour not held to its alpha, a
+NaN read as 1, Linear Depth's luma weight, Linear Light's thickness the
 wrong way and Cura's gamma, the column brightening with thickness, red and blue swapped, the
 thickest clamp, the table read a millimetre off and its rows interpolated backwards, the
 B-spline's centre and side lobe, the decimation a texel off along x and along y, the first
@@ -343,6 +449,10 @@ on every push to main.
   fit's normal equations carry the last bits of JavaScript's exp and log, which are not
   Apple's, into the small weights. So the tool judges the fit with an absolute tolerance
   (1e-6), not by its bits.
+- **v0.1.1 in the demo.** No wasm. `demo/shaders.js` re-spliced (the premultiplied carve and
+  composite), `kDefaultBackLight` 7.1369 in `plate.js`, the page's alpha and fit notes
+  rewritten, and `check_shaders.py`'s port hashes updated for Controls.cpp, the constructor,
+  InitGL and PluginHooks. The crosscheck below is v0.1.0's and was not re-run.
 - **Crosscheck** (`demo/tools/crosscheck/crosscheck.py`, by hand: needs Chrome and a GPU), M4
   Max, macOS 26.4.1, Chrome 157 (ANGLE on Metal) against `lptest --pipe` (GL 4.1), 18 November
   2026, 320×180 unless named, every frame compared. 33 cases: the card at the defaults; each
@@ -382,8 +492,9 @@ on every push to main.
   note at the top of the page quotes the release survey's NeonRoom2_32 figures (4 transitions
   bare and 7 through the plugin in its worst second, over a third of the frame).
 - **What the page says it leaves out** (its differences list): the CPU half is a port, checked
-  by a reader and this crosscheck, not by the harness; the fit is made in the page; alpha (the
-  kit's clips are premultiplied, the plugin assumes straight alpha); the default card is a
+  by a reader and this crosscheck, not by the harness; the fit is made in the page (the plugin
+  fits all four in its first InitGL); alpha (the kit's clips are premultiplied, and from
+  v0.1.1 so is the plugin's input); the default card is a
   float port of lptest's double one; scale follows Plate Width in millimetres, so a bigger
   raster blurs over more pixels, as in the plugin; at most eight groups (the line under the
   picture says when the widest are dropped; no page size reaches eight); highp everywhere,
@@ -410,8 +521,9 @@ on every push to main.
 - **Back Light's default puts the median clip's brightest 1% at the top code in red.** Brighter
   clips clip in red at the default (about half the demo clips, by construction of a median).
   A gentler rule (p95, or 0.9) would clip fewer.
-- **Straight or premultiplied alpha in Resolume's pipeline?** As convergence: the plugin weights
-  the clip's light by α, right for straight alpha, which Arena's DXV clips decode to through
-  ffmpeg. Needs a look in Arena.
+- **Premultiplied alpha in Resolume's pipeline.** v0.1.0 weighted the clip's light by α, right
+  for straight alpha, which Arena's DXV clips decode to through ffmpeg. v0.1.1 takes the input
+  as premultiplied (the fleet's finding that Arena hands an effect premultiplied colour). Not
+  yet looked at with an alpha clip inside Arena.
 - **Front Light's reflection is not blurred**, and the relief casts no shadows. At a low Light
   Elevation real carved porcelain would show both.
