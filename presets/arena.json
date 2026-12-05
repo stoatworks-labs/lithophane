@@ -1,0 +1,102 @@
+{
+  "SW Lithophane": {
+    "kind": "effect",
+    "uid": "LP01",
+    "keep": [
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Night Light",
+        "params": {
+          "Thinnest": 0.12,
+          "Thickest": 0.4545,
+          "Material": "Porcelain",
+          "Mapping": "Linear Depth",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.2105,
+          "Back Light": 0.4461,
+          "Front Light": 0.0,
+          "Light Angle": 0.375,
+          "Light Elevation": 0.4706
+        }
+      },
+      {
+        "name": "Daylight Relief",
+        "params": {
+          "Thinnest": 0.12,
+          "Thickest": 0.4545,
+          "Material": "Porcelain",
+          "Mapping": "Linear Depth",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.2105,
+          "Back Light": 0.0,
+          "Front Light": 0.9,
+          "Light Angle": 0.375,
+          "Light Elevation": 0.2941
+        }
+      },
+      {
+        "name": "Raking Light",
+        "params": {
+          "Thinnest": 0.12,
+          "Thickest": 0.4545,
+          "Material": "Porcelain",
+          "Mapping": "Linear Depth",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.2105,
+          "Back Light": 0.18,
+          "Front Light": 0.3,
+          "Light Angle": 0.4444,
+          "Light Elevation": 0.1176
+        }
+      },
+      {
+        "name": "PLA Print",
+        "params": {
+          "Thinnest": 0.04,
+          "Thickest": 0.4545,
+          "Material": "White PLA",
+          "Mapping": "Linear Light",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.3421,
+          "Back Light": 0.08,
+          "Front Light": 0.0,
+          "Light Angle": 0.375,
+          "Light Elevation": 0.4706
+        }
+      },
+      {
+        "name": "Deep Clay Shade",
+        "params": {
+          "Thinnest": 0.2,
+          "Thickest": 0.8182,
+          "Material": "Clay Porcelain",
+          "Mapping": "Linear Depth",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.2105,
+          "Back Light": 0.8,
+          "Front Light": 0.0,
+          "Light Angle": 0.375,
+          "Light Elevation": 0.4706
+        }
+      },
+      {
+        "name": "Feldspar Glow",
+        "params": {
+          "Thinnest": 0.12,
+          "Thickest": 0.4545,
+          "Material": "Feldspar Porcelain",
+          "Mapping": "Linear Depth",
+          "Relief Side": "Facing Viewer",
+          "Plate Width": 0.1316,
+          "Back Light": 0.12,
+          "Front Light": 0.0,
+          "Light Angle": 0.375,
+          "Light Elevation": 0.4706
+        }
+      }
+    ]
+  }
+}

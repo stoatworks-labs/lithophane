@@ -1490,7 +1490,8 @@ int runEdges( const Perturb& perturb )
 int runAlpha( const Perturb& perturb )
 {
 	std::printf( "\n=== alpha: output alpha = mix( a, 1, Mix ); white under alpha 0 changes nothing (the thickness from the premultiplied clip);\n"
-	             "    Mix 0 hands the clip through; Mix 0.5 mixes premultiplied against the Mix 1 render\n" );
+	             "    Mix 0 hands the clip through; Mix 0.5 mixes premultiplied against the Mix 1 render; a premultiplied half-alpha grey\n"
+	             "    carves as the opaque grey it shows over black (its colour is not multiplied by alpha again)\n" );
 	for( const Raster& raster : kRasters )
 	{
 		const int w = raster.w, h = raster.h;
@@ -1545,10 +1546,21 @@ int runAlpha( const Perturb& perturb )
 			const double a = white[ 4 * p + 3 ];
 			for( int c = 0; c < 3; ++c )
 			{
-				const double want = ( white[ 4 * p + c ] * a * 0.5 + mixed[ 0 ][ 4 * p + c ] * 0.5 ) / ( a * 0.5 + 0.5 );
+				//Premultiplied in and out: the clip's colour (held to its
+				//alpha) and the opaque Mix 1 render, half each.
+				const double want = std::min< double >( white[ 4 * p + c ], a ) * 0.5 + mixed[ 0 ][ 4 * p + c ] * 0.5;
 				worstMix          = worse( worstMix, std::fabs( mixed[ 1 ][ 4 * p + c ] - want ) );
 			}
 		}
+		//A premultiplied grey at half alpha over black is the opaque grey of
+		//its colour: the plate carved from it must be the same, bit for bit.
+		Floats halfGrey = flatCard( w, h, 0.25f, 0.25f, 0.25f, 0.5f ), fullGrey = flatCard( w, h, 0.25f, 0.25f, 0.25f, 1.0f );
+		Rig rh, rf;
+		if( !startRig( rh, w, h, perturb, &halfGrey ) || !startRig( rf, w, h, perturb, &fullGrey ) || !rh.Render( 1 ) || !rf.Render( 1 ) )
+			return 1;
+		const size_t premultiplied = differing( rh.Output(), rf.Output() );
+		Check( premultiplied == 0, fmt( "%4dx%-4d premultiplied grey 0.25 at alpha 0.5 against opaque grey 0.25, Mix 1: %zu values differ (bit-exact)", w, h,
+		                                premultiplied ) );
 		Check( worst[ 0 ] <= 1e-6 && worst[ 1 ] <= 1e-6 && shows[ 0 ] == 0 && shows[ 1 ] == 0 && through == 0 && worstMix <= 1e-6,
 		       fmt( "%4dx%-4d alpha off mix( a, 1, Mix ) by %.2g at Mix 1 and %.2g at Mix 0.5 (tolerance 1e-6, a few float operations on numbers <= 1); "
 		            "white rather than black under alpha 0 changes %zu values at Mix 1 and %zu at Mix 0.5 (bit-exact); Mix 0: %zu values differ from "
@@ -1616,74 +1628,298 @@ int runResize( const Perturb& perturb )
 //===========================================================================
 // --glstate
 //===========================================================================
+/// A host's GL state of its own: everything SavedGLState puts back, each set
+/// to something no pass would leave it at -- a program, a vertex array and
+/// buffer, a texture on every unit the passes bind, separate draw and read
+/// framebuffers, a renderbuffer, blend function and equation, clear colour,
+/// viewport, pixel pack and unpack buffers and stores, texture unit 3 active.
+/// The units the passes bind (Lithophane.cpp's kUnitsUsed: the clip, the
+/// carve, the table and eight groups).
+constexpr int kHostUnits = 11;
+
+struct HostGLState
+{
+	GLuint vao = 0, buffer = 0, unpack = 0, pack = 0, texture = 0, renderbuffer = 0, readFBO = 0, program = 0;
+	GLuint drawFBO = 0;
+	int w = 0, h = 0;
+
+	HostGLState( GLuint draw, int width, int height ) : drawFBO( draw ), w( width ), h( height )
+	{
+		glGenVertexArrays( 1, &vao );
+		glGenBuffers( 1, &buffer );
+		glGenBuffers( 1, &unpack );
+		glGenBuffers( 1, &pack );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpack );
+		glBufferData( GL_PIXEL_UNPACK_BUFFER, 64, nullptr, GL_STREAM_DRAW );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, pack );
+		glBufferData( GL_PIXEL_PACK_BUFFER, 64, nullptr, GL_STREAM_READ );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
+		const float texel[ 4 ] = { 0.5f, 0.5f, 0.5f, 1.0f };
+		texture = makeTexture( 1, 1, texel );
+		glGenRenderbuffers( 1, &renderbuffer );
+		glBindRenderbuffer( GL_RENDERBUFFER, renderbuffer );
+		glRenderbufferStorage( GL_RENDERBUFFER, GL_RGBA8, 4, 4 );
+		glBindRenderbuffer( GL_RENDERBUFFER, 0 );
+		glGenFramebuffers( 1, &readFBO );
+		glBindFramebuffer( GL_FRAMEBUFFER, readFBO );
+		glFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, renderbuffer );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0, 0.0, 0.0, 1.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+		const GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+		glShaderSource( v, 1, &vs, nullptr );
+		glShaderSource( f, 1, &fs, nullptr );
+		glCompileShader( v );
+		glCompileShader( f );
+		program = glCreateProgram();
+		glAttachShader( program, v );
+		glAttachShader( program, f );
+		glLinkProgram( program );
+		glDeleteShader( v );
+		glDeleteShader( f );
+	}
+	~HostGLState()
+	{
+		Clear();
+		glDeleteVertexArrays( 1, &vao );
+		glDeleteBuffers( 1, &buffer );
+		glDeleteBuffers( 1, &unpack );
+		glDeleteBuffers( 1, &pack );
+		glDeleteTextures( 1, &texture );
+		glDeleteRenderbuffers( 1, &renderbuffer );
+		glDeleteFramebuffers( 1, &readFBO );
+		glDeleteProgram( program );
+	}
+
+	void Set() const
+	{
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFBO );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFBO );
+		glBindRenderbuffer( GL_RENDERBUFFER, renderbuffer );
+		glViewport( 3, 5, w - 7, h - 9 );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO );
+		glBlendEquationSeparate( GL_FUNC_REVERSE_SUBTRACT, GL_MAX );
+		glClearColor( 0.1f, 0.2f, 0.3f, 0.4f );
+		glUseProgram( program );
+		glBindVertexArray( vao );
+		glBindBuffer( GL_ARRAY_BUFFER, buffer );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpack );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, pack );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 7 );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+		glPixelStorei( GL_PACK_ROW_LENGTH, 5 );
+		for( int unit = 0; unit < kHostUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, texture );
+		}
+		glActiveTexture( GL_TEXTURE3 );
+	}
+
+	/// The things not as Set() left them, GL errors included.
+	int Wrong() const
+	{
+		GLint vp[ 4 ], v[ 20 ] = {};
+		GLfloat cc[ 4 ];
+		glGetIntegerv( GL_VIEWPORT, vp );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, cc );
+		const GLenum names[] = { GL_BLEND_SRC_RGB, GL_BLEND_DST_RGB, GL_BLEND_SRC_ALPHA, GL_BLEND_DST_ALPHA, GL_BLEND_EQUATION_RGB,
+			                     GL_BLEND_EQUATION_ALPHA, GL_VERTEX_ARRAY_BINDING, GL_ARRAY_BUFFER_BINDING, GL_ACTIVE_TEXTURE,
+			                     GL_PIXEL_UNPACK_BUFFER_BINDING, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_PIXEL_PACK_BUFFER_BINDING,
+			                     GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH, GL_DRAW_FRAMEBUFFER_BINDING, GL_READ_FRAMEBUFFER_BINDING,
+			                     GL_RENDERBUFFER_BINDING, GL_CURRENT_PROGRAM };
+		const GLint want[] = { GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO, GL_FUNC_REVERSE_SUBTRACT, GL_MAX, static_cast< GLint >( vao ),
+			                   static_cast< GLint >( buffer ), GL_TEXTURE3, static_cast< GLint >( unpack ), 1, 7, static_cast< GLint >( pack ), 2, 5,
+			                   static_cast< GLint >( drawFBO ), static_cast< GLint >( readFBO ), static_cast< GLint >( renderbuffer ),
+			                   static_cast< GLint >( program ) };
+		int wrong = 0;
+		for( size_t i = 0; i < sizeof( names ) / sizeof( names[ 0 ] ); ++i )
+		{
+			glGetIntegerv( names[ i ], &v[ i ] );
+			wrong += v[ i ] != want[ i ];
+		}
+		wrong += vp[ 0 ] != 3 || vp[ 1 ] != 5 || vp[ 2 ] != w - 7 || vp[ 3 ] != h - 9;
+		wrong += !glIsEnabled( GL_BLEND );
+		wrong += cc[ 0 ] != 0.1f || cc[ 1 ] != 0.2f || cc[ 2 ] != 0.3f || cc[ 3 ] != 0.4f;
+		for( int unit = 0; unit < kHostUnits; ++unit )
+		{
+			GLint t = 0;
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &t );
+			wrong += t != static_cast< GLint >( texture );
+		}
+		glActiveTexture( static_cast< GLenum >( v[ 8 ] ) );
+		wrong += glGetError() != GL_NO_ERROR;
+		return wrong;
+	}
+
+	/// Back to the defaults, so the next rig starts clean.
+	void Clear() const
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		glBindRenderbuffer( GL_RENDERBUFFER, 0 );
+		glDisable( GL_BLEND );
+		glBlendFunc( GL_ONE, GL_ZERO );
+		glBlendEquation( GL_FUNC_ADD );
+		glUseProgram( 0 );
+		glBindVertexArray( 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+		glBindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_PACK_ROW_LENGTH, 0 );
+		for( int unit = kHostUnits - 1; unit >= 0; --unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+	}
+};
+
 int runGLState( const Perturb& perturb )
 {
-	std::printf( "\n=== glstate: the host's GL state comes back as it was handed over\n" );
+	std::printf( "\n=== glstate: the host's GL state comes back as it was handed over, from InitGL, three frames and DeInitGL\n" );
 	for( const Raster& raster : kRasters )
 	{
 		Rig rig;
 		if( !startRig( rig, raster.w, raster.h, perturb ) )
 			return 1;
 		rig.Set( PT_FRONT_LIGHT, pFront( 0.5 ) );
-		GLuint vao = 0, buffer = 0, unpack = 0;
-		glGenVertexArrays( 1, &vao );
-		glGenBuffers( 1, &buffer );
-		glGenBuffers( 1, &unpack );
-		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpack );
-		glBufferData( GL_PIXEL_UNPACK_BUFFER, 64, nullptr, GL_STREAM_DRAW );
-		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
-		int wrong = 0;
-		for( int frame = 0; frame < 3; ++frame )
+		int wrong = 0, wrongInit = 0, wrongDeInit = 0;
 		{
-			glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
-			glViewport( 3, 5, raster.w - 7, raster.h - 9 );
-			glEnable( GL_BLEND );
-			glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ZERO );
-			glClearColor( 0.1f, 0.2f, 0.3f, 0.4f );
-			glBindVertexArray( vao );
-			glBindBuffer( GL_ARRAY_BUFFER, buffer );
-			glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpack );
-			glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
-			glPixelStorei( GL_UNPACK_ROW_LENGTH, 7 );
-			glActiveTexture( GL_TEXTURE3 );
-			if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+			HostGLState host( rig.outputFBO, raster.w, raster.h );
+			for( int frame = 0; frame < 3; ++frame )
+			{
+				host.Set();
+				if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+					return 1;
+				wrong += host.Wrong();
+			}
+			//InitGL and DeInitGL on a second instance, under the same host
+			//state (a host keeps its own vertex array bound across them).
+			LithophanePlugin other;
+			other.HooksForTest() = perturb;
+			FFGLViewportStruct viewport = {};
+			viewport.width              = static_cast< FFUInt32 >( raster.w );
+			viewport.height             = static_cast< FFUInt32 >( raster.h );
+			host.Set();
+			if( other.InitGL( &viewport ) != FF_SUCCESS )
 				return 1;
-			GLint vp[ 4 ], src = 0, dst = 0, srcA = 0, dstA = 0, va = 0, ab = 0, at = 0, ub = 0, ua = 0, url = 0, fb = 0, prog = 0;
-			GLfloat cc[ 4 ];
-			glGetIntegerv( GL_VIEWPORT, vp );
-			glGetIntegerv( GL_BLEND_SRC_RGB, &src );
-			glGetIntegerv( GL_BLEND_DST_RGB, &dst );
-			glGetIntegerv( GL_BLEND_SRC_ALPHA, &srcA );
-			glGetIntegerv( GL_BLEND_DST_ALPHA, &dstA );
-			glGetFloatv( GL_COLOR_CLEAR_VALUE, cc );
-			glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &va );
-			glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &ab );
-			glGetIntegerv( GL_ACTIVE_TEXTURE, &at );
-			glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &ub );
-			glGetIntegerv( GL_UNPACK_ALIGNMENT, &ua );
-			glGetIntegerv( GL_UNPACK_ROW_LENGTH, &url );
-			glGetIntegerv( GL_FRAMEBUFFER_BINDING, &fb );
-			glGetIntegerv( GL_CURRENT_PROGRAM, &prog );
-			wrong += vp[ 0 ] != 3 || vp[ 1 ] != 5 || vp[ 2 ] != raster.w - 7 || vp[ 3 ] != raster.h - 9;
-			wrong += !glIsEnabled( GL_BLEND ) || src != GL_SRC_ALPHA || dst != GL_ONE || srcA != GL_ONE || dstA != GL_ZERO;
-			wrong += cc[ 0 ] != 0.1f || cc[ 1 ] != 0.2f || cc[ 2 ] != 0.3f || cc[ 3 ] != 0.4f;
-			wrong += va != static_cast< GLint >( vao ) || ab != static_cast< GLint >( buffer ) || at != GL_TEXTURE3;
-			wrong += ub != static_cast< GLint >( unpack ) || ua != 1 || url != 7;
-			wrong += fb != static_cast< GLint >( rig.outputFBO ) || prog != 0;
-			wrong += glGetError() != GL_NO_ERROR;
-			glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
-			glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
-			glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+			wrongInit = host.Wrong();
+			host.Set();
+			other.DeInitGL();
+			wrongDeInit = host.Wrong();
 		}
-		glBindVertexArray( 0 );
-		glDisable( GL_BLEND );
-		glActiveTexture( GL_TEXTURE0 );
-		glDeleteVertexArrays( 1, &vao );
-		glDeleteBuffers( 1, &buffer );
-		glDeleteBuffers( 1, &unpack );
-		Check( wrong == 0, fmt( "%4dx%-4d three frames with a host viewport, blend, clear colour, vertex array, buffer, texture unit and pixel-unpack "
-		                        "buffer and store of its own: %d things not put back (the host's framebuffer bound, no program), GL errors included",
-		                        raster.w, raster.h, wrong ) );
+		Check( wrong == 0 && wrongInit == 0 && wrongDeInit == 0,
+		       fmt( "%4dx%-4d with a host program, vertex array and buffer, a texture on units 0-%d, separate draw and read framebuffers, "
+		            "a renderbuffer, blend function and equation, clear colour, viewport, pixel pack and unpack buffers and stores of its "
+		            "own: %d things not put back over three frames, %d by InitGL, %d by DeInitGL, GL errors included",
+		            raster.w, raster.h, kHostUnits - 1, wrong, wrongInit, wrongDeInit ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --construct: the constructor is microseconds and touches no disk; the log
+// folder is made in InitGL, by mkdir(2), whatever its name
+//===========================================================================
+int runConstruct( const Perturb& perturb )
+{
+	std::printf( "\n=== construct: the first constructor in the process takes under 1 ms and makes no folder; InitGL makes the log folder\n"
+	             "    (nested, a quote and a space in its name) and writes to it\n" );
+	char base[] = "/tmp/lptest-construct-XXXXXX";
+	const char* tmp = mkdtemp( base );
+	if( tmp == nullptr )
+	{
+		Check( false, "could not make a scratch folder" );
+		return Verdict();
+	}
+	const std::string dir = std::string( tmp ) + "/it's a log/lithophane";
+	const bool already    = !diag::logPath().empty();
+	setenv( "LITHOPHANE_LOG_DIR", dir.c_str(), 1 );
+	struct stat st {};
+	const auto t0  = std::chrono::steady_clock::now();
+	auto* plugin   = new LithophanePlugin();
+	const double ms = std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - t0 ).count();
+	const bool madeEarly = ::stat( ( std::string( tmp ) + "/it's a log" ).c_str(), &st ) == 0;
+	plugin->HooksForTest() = perturb;
+	FFGLViewportStruct viewport = {};
+	viewport.width = 64;
+	viewport.height = 36;
+	const bool init = plugin->InitGL( &viewport ) == FF_SUCCESS;
+	std::string logged;
+	if( init )
+	{
+		std::ifstream file( diag::logPath() );
+		logged.assign( std::istreambuf_iterator< char >( file ), std::istreambuf_iterator< char >() );
+		plugin->DeInitGL();
+	}
+	delete plugin;
+	unsetenv( "LITHOPHANE_LOG_DIR" );
+	if( !already && !diag::logPath().empty() )
+		std::remove( diag::logPath().c_str() );
+	::rmdir( dir.c_str() );
+	::rmdir( ( std::string( tmp ) + "/it's a log" ).c_str() );
+	::rmdir( tmp );
+	Check( ms < 1.0 && !madeEarly, fmt( "the first constructor: %.3f ms (under 1 ms); the log folder made by it: %s", ms, madeEarly ? "YES" : "no" ) );
+	if( already )
+		std::printf( "  (the log was opened earlier in this process, so the folder half is not measured here: run --construct alone)\n" );
+	else
+		Check( init && logged.find( "initialised" ) != std::string::npos && diag::logPath().rfind( dir, 0 ) == 0,
+		       fmt( "InitGL %s; the log at %s has %zu bytes with \"initialised\": %s", init ? "succeeded" : "FAILED", diag::logPath().c_str(),
+		            logged.size(), logged.find( "initialised" ) != std::string::npos ? "yes" : "NO" ) );
+	return Verdict();
+}
+
+//===========================================================================
+// --switch: the first frame at each Material costs a frame, not a fit
+//===========================================================================
+int runSwitch( const Perturb& perturb )
+{
+	std::printf( "\n=== switch: after InitGL and two frames, the first frame at each Material takes at most 1.5 x a steady frame + 20 ms (wall, glFinish'd)\n"
+	             "    -- no material's table fitted on the render thread. Run alone: the fit is once per process\n" );
+	for( const Raster& raster : kRasters )
+	{
+		const Floats card = lookCard( raster.w, raster.h );
+		Rig rig;
+		if( !startRig( rig, raster.w, raster.h, perturb, &card ) )
+			return 1;
+		auto timed = [ & ]() -> double {
+			glFinish();
+			const auto t0 = std::chrono::steady_clock::now();
+			if( !rig.Render( 1 ) )
+				return -1.0;
+			glFinish();
+			return std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - t0 ).count();
+		};
+		//The instance's first frames (buffers allocated, the driver's first
+		//use of each program) are not a switch: two at Porcelain first.
+		rig.Set( PT_MATERIAL, 0 );
+		if( !rig.Render( 2 ) )
+			return 1;
+		double worst = 0.0;
+		std::vector< double > steady;
+		for( int k = 1; k <= kMaterialCount; ++k )
+		{
+			const int m = k % kMaterialCount;
+			rig.Set( PT_MATERIAL, m );
+			const double first = timed();
+			if( first < 0.0 )
+				return 1;
+			worst = std::max( worst, first );
+			for( int i = 0; i < 3; ++i )
+				steady.push_back( timed() );
+		}
+		std::sort( steady.begin(), steady.end() );
+		const double median = steady[ steady.size() / 2 ];
+		Check( worst <= 1.5 * median + 20.0,
+		       fmt( "%4dx%-4d the slowest first frame at a Material %.1f ms against a steady frame's median %.1f ms (limit %.1f ms)", raster.w,
+		            raster.h, worst, median, 1.5 * median + 20.0 ) );
 	}
 	return Verdict();
 }
@@ -1771,7 +2007,8 @@ struct CheckEntry
 const std::vector< CheckEntry >& checks()
 {
 	static const std::vector< CheckEntry > list = {
-		{ "model", runModel, true },     { "attenuation", runAttenuation, false }, { "blur", runBlur, false },
+		{ "model", runModel, true },     { "construct", runConstruct, false },     { "switch", runSwitch, false },
+		{ "attenuation", runAttenuation, false }, { "blur", runBlur, false },
 		{ "front", runFront, false },    { "edges", runEdges, false },             { "alpha", runAlpha, false },
 		{ "clock", runClock, false },    { "resize", runResize, false },           { "glstate", runGLState, false },
 		{ "robust", runRobust, false },
@@ -1816,7 +2053,7 @@ int runNegative( bool offlineOnly = false )
 	add( "front", runFront, "the relief side ignored", []( Perturb& p ) { p.reliefIgnored = true; } );
 	add( "edges", runEdges, "black past the frame's edge", []( Perturb& p ) { p.edgeModel = 1; } );
 	add( "alpha", runAlpha, "the clip's alpha passed through", []( Perturb& p ) { p.alphaModel = 1; } );
-	add( "alpha", runAlpha, "the thickness from the clip's straight colour", []( Perturb& p ) { p.premultiply = false; } );
+	add( "alpha", runAlpha, "the clip's colour weighted by its alpha again (taken as straight)", []( Perturb& p ) { p.premultiply = false; } );
 	add( "clock", runClock, "the light's angle turned by the host's clock", []( Perturb& p ) { p.timeLeak = true; } );
 	add( "resize", runResize, "the first raster's pitch kept across a resize", []( Perturb& p ) { p.planKeptOnResize = true; } );
 	add( "glstate", runGLState, "the host's GL state not put back", []( Perturb& p ) { p.leakGLState = true; } );

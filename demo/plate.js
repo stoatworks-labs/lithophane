@@ -534,7 +534,7 @@ export const kElevationLow = 5.0;
 export const kElevationHigh = 90.0; // degrees
 
 /** Back Light's default, from Resolume's demo clips (tools/clips.py defaults, 2026-11-16). */
-export const kDefaultBackLight = 7.2146;
+export const kDefaultBackLight = 7.1369;
 
 /** NaN reads as 0, never as a NaN thickness. `v` is the host's float. */
 function clamp01(v) {

@@ -135,10 +135,10 @@ PORTED_FROM = [
     ("source/Plate.h", None, "c4ae0eaf46b5aee013bb60a1e775e53c277c1a8ad7e1671874aefa26c7f615cd"),
     ("source/Plate.cpp", None, "46a6c3a1b9d2c271bdba1fbce7089737cff3ff934cd749405e65dccb1c59aa87"),
     ("source/Controls.h", None, "b7b687c98420d4b42b0c97cb26fc790668929a2d1d205885a8d6ce75f627b498"),
-    ("source/Controls.cpp", None, "29b6b8f6966c0d3eee9df8bc85c670475277fecff34038b7192ab55b8534d655"),
+    ("source/Controls.cpp", None, "e1d779cf395476283d7aa4a4e7816f17ca121ccae0ee17c255362d8f950ec219"),
     ("source/MultiTarget.cpp", "bool MultiTarget::Ensure( int requestedWidth, int requestedHeight, int requestedCount, GLint requestedFormat )", "52a3754e536a268723dd7d225aa657d000eb8ec91f98954df77bcfa5fb1eaa1e"),
-    ("source/Lithophane.cpp", "LithophanePlugin::LithophanePlugin()", "7da573c89b8ab6246c7fc2dc76c2fbbce17b29433c8a02004f1e61557f6c4f28"),
-    ("source/Lithophane.cpp", "FFResult LithophanePlugin::InitGL( const FFGLViewportStruct* vp )", "0065341096305b1f51017639cd4fac0de62ab57afa2bd042d3ac4676c15a0a22"),
+    ("source/Lithophane.cpp", "LithophanePlugin::LithophanePlugin()", "3a1ec3763eda08a3f6b7fa4c5d8d5840e252ef99f445b6174d68ddc29d224f7d"),
+    ("source/Lithophane.cpp", "FFResult LithophanePlugin::InitGL( const FFGLViewportStruct* vp )", "27fea522cc1f22b8696d2cb85c18decf5c718eda50e03f778bf642a8c7122b86"),
     ("source/Lithophane.cpp", "bool LithophanePlugin::ensureBuffers( int width, int height )", "06702a3bb9cdcef3afd73d00faeb23cf72ad21121c056ce0b0ee1e17069749b4"),
     ("source/Lithophane.cpp", "void LithophanePlugin::setKernels( const FFGLShader& shader, const plate::Group& group )", "b1db859bc1a5594e1f8351149a826f2c02edea8897d7006ed743de53cef8b3c1"),
     ("source/Lithophane.cpp",
@@ -148,7 +148,7 @@ PORTED_FROM = [
     ("source/Lithophane.cpp", "FFResult LithophanePlugin::SetFloatParameter( unsigned int index, float value )", "c4a6c4c3225fd70a0fccb4b422aa01d4c791a3bc261bdd923a70e94b5b2a3a2d"),
     # The hooks' defaults: every negative control off, which is what the page
     # sets for the model uniforms (AttenuationModel 0, Premultiply 1, ...).
-    ("source/Lithophane.h", "struct PluginHooks", "2f0793ce554d2520e24e6664b75f886dea0bd6e6324cde96d1dc92867dfc1f68"),
+    ("source/Lithophane.h", "struct PluginHooks", "05c23b12e577c7caa45b4a33e71c0068d08207465de390082aefa2eca1bbd6ab"),
 ]
 
 # The pieces whose uniforms port.js must set (by name, quoted).

@@ -1,0 +1,112 @@
+{
+  "SW Lithophane": {
+    "uid": "LP01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Thinnest",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.11999999731779099
+      },
+      {
+        "name": "Thickest",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4545454680919647
+      },
+      {
+        "name": "Material",
+        "type": "choice",
+        "options": [
+          "Porcelain",
+          "Feldspar Porcelain",
+          "Clay Porcelain",
+          "White PLA"
+        ],
+        "default": "Porcelain",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Mapping",
+        "type": "choice",
+        "options": [
+          "Linear Depth",
+          "Linear Light"
+        ],
+        "default": "Linear Depth",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Relief Side",
+        "type": "choice",
+        "options": [
+          "Facing Viewer",
+          "Facing Lamp"
+        ],
+        "default": "Facing Viewer",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Plate Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.21052631735801697
+      },
+      {
+        "name": "Back Light",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4460562467575073
+      },
+      {
+        "name": "Front Light",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Light Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.375
+      },
+      {
+        "name": "Light Elevation",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.47058823704719543
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

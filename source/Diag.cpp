@@ -7,6 +7,8 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
 #endif
 
 namespace lithophane::diag
@@ -67,8 +69,12 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	// mkdir(2) one component at a time, never a shell: `mkdir -p` through
+	// std::system took 3-8 ms, forked inside the host, and broke on a quote
+	// in $HOME. An existing component fails with EEXIST, which is fine.
+	for( size_t at = path.find( '/', 1 ); at != std::string::npos; at = path.find( '/', at + 1 ) )
+		(void)::mkdir( path.substr( 0, at ).c_str(), 0755 );
+	(void)::mkdir( path.c_str(), 0755 );
 #endif
 }
 

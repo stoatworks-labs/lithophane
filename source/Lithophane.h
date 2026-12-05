@@ -25,7 +25,7 @@ struct PluginHooks
 	int frontModel       = 0;  ///< 1 the clip's colour let into the front term; 2 the normal's sign flipped
 	bool reliefIgnored   = false;///< Facing Lamp shaded as if the relief faced the viewer
 	int alphaModel       = 0;  ///< 1 the clip's alpha passed through
-	bool premultiply     = true;///< false: the thickness from the clip's straight colour
+	bool premultiply     = true;///< false: the clip's colour taken as straight and weighted by its alpha again (0.1.0's model)
 	bool clampOn         = true;///< false: the clip's NaN and range not tamed
 	int edgeModel        = 0;  ///< 1 black past the frame's edge
 	bool leakGLState     = false;

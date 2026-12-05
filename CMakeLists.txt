@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Lithophane
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -78,12 +78,21 @@ add_library(lithophane_core OBJECT
     source/StoatworksAbout.h
     source/StoatworksAboutLinks.h
     source/StoatworksAboutParams.h
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(lithophane_core PUBLIC source)
 target_link_libraries(lithophane_core PUBLIC ffgl::sdk Threads::Threads)
 target_compile_definitions(lithophane_core PUBLIC LITHOPHANE_VERSION="${PROJECT_VERSION}")
 set_target_properties(lithophane_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# LP01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(lithophane_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" LP01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK links
 # GLEW privately, so consumers need it too for the include path (and for the

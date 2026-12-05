@@ -59,13 +59,16 @@ static_assert( sizeof( kTable ) / sizeof( kTable[ 0 ] ) == PT_ABOUT_TEXT, "every
 
 const char* const kMaterialNames[ kMaterialCount ] = { "Porcelain", "Feldspar Porcelain", "Clay Porcelain", "White PLA" };
 
-//Set from the demo clips (tools/clips.py defaults, 2026-11-16): at the default
-//plate and Back Light 1 the median of the 33 clips' 99th-percentile brightest
-//output channel is 0.138607, so the brightest 1% of the median clip reaches
-//the top code at 1 / 0.138607 = 7.2146 (SPEC-lithophane.md's rule). The range
+//Set from the demo clips (tools/clips.py defaults): at the default plate and
+//Back Light 1 the median of the 33 clips' 99th-percentile brightest output
+//channel is 0.140117, so the brightest 1% of the median clip reaches the top
+//code at 1 / 0.140117 = 7.1369 (SPEC-lithophane.md's rule). Re-measured
+//2026-12-05 when the clip's colour became premultiplied, as Resolume hands an
+//effect: the median clip, Trinity_09, has soft alpha edges that 0.1.0
+//multiplied by alpha twice (it read 0.138607, 7.2146). The range
 //is 0 .. 16 so that every demo clip's own value (the darkest's is 14.9) is in
 //reach.
-const double kDefaultBackLight = 7.2146;
+const double kDefaultBackLight = 7.1369;
 
 const ControlInfo& InfoOf( unsigned int id )
 {

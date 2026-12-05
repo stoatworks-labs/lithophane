@@ -73,9 +73,11 @@ vec3 weightAt( int column, int row, float t )
 }
 )";
 
-/// Output: (a_R, a_G, a_B, d). The clip decoded, weighted by its alpha
-/// (straight alpha over black: a transparent pixel is black, the thickest
-/// plate), re-encoded to codes for the mapping. Linear Depth: d linear in the
+/// Output: (a_R, a_G, a_B, d). The clip over black, which for the
+/// premultiplied colour an effect is handed is the colour itself (a
+/// transparent pixel is black, the thickest plate): each channel held to the
+/// alpha, as a premultiplied pixel's is, decoded, re-encoded to codes for the
+/// mapping. Linear Depth: d linear in the
 /// codes' Rec. 601 luma. Linear Light: Cura's, so the green transmission is
 /// linear in the codes' 2.2-gamma luminance.
 const char* const kCarveFragment = R"(
@@ -87,7 +89,7 @@ uniform vec3 Coefficient;     // k per channel, 1/mm
 uniform float LightK;         // k_G, 1/mm
 uniform float MinT;           // exp( -k_G Span )
 uniform int AttenuationModel; // 0 the plugin; 1 red and blue swapped; 2 1 - k d
-uniform int Premultiply;      // 1 the plugin; 0 the negative control
+uniform int Premultiply;      // 1 the plugin (premultiplied in); 0 the negative control (taken as straight, weighted by alpha again)
 uniform int ClampOn;          // 1 the plugin; 0 the negative control
 out vec4 FragColor;
 void main()
@@ -95,11 +97,13 @@ void main()
 	vec4 src = texelFetch( InputTexture, ivec2( gl_FragCoord.xy ), 0 );
 	if( ClampOn == 1 )
 		src = tame( src );
-	vec3 lin = toLinear( src.rgb );
+	vec3 lin;
+	if( Premultiply == 1 )
+		lin = toLinear( min( src.rgb, vec3( max( src.a, 0.0 ) ) ) );
+	else
+		lin = toLinear( src.rgb ) * src.a;
 	if( ClampOn == 1 )
 		lin = clamp( lin, 0.0, 1.0 );
-	if( Premultiply == 1 )
-		lin *= src.a;
 	vec3 code = toCode( lin );
 	float d;
 	if( Mapping == 1 )
@@ -245,7 +249,9 @@ void main()
 /// off the carved face (n from the thickness's central difference in mm over
 /// the pitch, one-sided on the edge rows; flat when the relief faces the
 /// lamp) times the Kubelka-Munk reflectance at the pixel's thickness. Output
-/// alpha mix( a, 1, Mix ), mixed premultiplied; Mix 0 hands the clip through.
+/// alpha mix( a, 1, Mix ), premultiplied in and out (an effect's are): the
+/// clip, each channel held to its alpha, times 1 - Mix plus the opaque plate
+/// times Mix; Mix 0 hands the clip through.
 const char* const kCompositeFragment = R"(
 uniform sampler2D InputTexture;
 uniform sampler2D Carve;
@@ -366,11 +372,10 @@ void main()
 
 	vec3 rgb   = toCode( lin );
 	float a    = clamp( src.a, 0.0, 1.0 );
+	vec3 clipC = min( src.rgb, vec3( a ) );
 	float outA = AlphaModel == 1 ? a : 1.0;
 	float m    = min( MixAmount, 1.0 );
-	float mixA = a * ( 1.0 - m ) + outA * m;
-	vec3 mixC  = ( src.rgb * a * ( 1.0 - m ) + rgb * outA * m ) / max( mixA, 1e-30 );
-	FragColor  = vec4( mixC, mixA );
+	FragColor  = vec4( clipC * ( 1.0 - m ) + rgb * outA * m, a * ( 1.0 - m ) + outA * m );
 }
 )";
 

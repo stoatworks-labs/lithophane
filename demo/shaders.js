@@ -79,7 +79,7 @@ uniform vec3 Coefficient;     // k per channel, 1/mm
 uniform float LightK;         // k_G, 1/mm
 uniform float MinT;           // exp( -k_G Span )
 uniform int AttenuationModel; // 0 the plugin; 1 red and blue swapped; 2 1 - k d
-uniform int Premultiply;      // 1 the plugin; 0 the negative control
+uniform int Premultiply;      // 1 the plugin (premultiplied in); 0 the negative control (taken as straight, weighted by alpha again)
 uniform int ClampOn;          // 1 the plugin; 0 the negative control
 out vec4 FragColor;
 void main()
@@ -87,11 +87,13 @@ void main()
 	vec4 src = texelFetch( InputTexture, ivec2( gl_FragCoord.xy ), 0 );
 	if( ClampOn == 1 )
 		src = tame( src );
-	vec3 lin = toLinear( src.rgb );
+	vec3 lin;
+	if( Premultiply == 1 )
+		lin = toLinear( min( src.rgb, vec3( max( src.a, 0.0 ) ) ) );
+	else
+		lin = toLinear( src.rgb ) * src.a;
 	if( ClampOn == 1 )
 		lin = clamp( lin, 0.0, 1.0 );
-	if( Premultiply == 1 )
-		lin *= src.a;
 	vec3 code = toCode( lin );
 	float d;
 	if( Mapping == 1 )
@@ -343,10 +345,9 @@ void main()
 
 	vec3 rgb   = toCode( lin );
 	float a    = clamp( src.a, 0.0, 1.0 );
+	vec3 clipC = min( src.rgb, vec3( a ) );
 	float outA = AlphaModel == 1 ? a : 1.0;
 	float m    = min( MixAmount, 1.0 );
-	float mixA = a * ( 1.0 - m ) + outA * m;
-	vec3 mixC  = ( src.rgb * a * ( 1.0 - m ) + rgb * outA * m ) / max( mixA, 1e-30 );
-	FragColor  = vec4( mixC, mixA );
+	FragColor  = vec4( clipC * ( 1.0 - m ) + rgb * outA * m, a * ( 1.0 - m ) + outA * m );
 }
 `;

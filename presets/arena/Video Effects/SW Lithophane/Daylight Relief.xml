@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Daylight Relief" uniqueId="LP01" className="SW Lithophane">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Lithophane" type="DryWetEffect" uniqueTypeId="LP01" uniqueId="2931785174851" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Lithophane" type="FFGLEffect" uniqueTypeId="LP01" uniqueId="6070846568136" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamRange name="Thinnest" T="DOUBLE" default="0.11999999731779099" value="0.12">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Thickest" T="DOUBLE" default="0.4545454680919647" value="0.4545">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Material" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Mapping" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Relief Side" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Plate Width" T="DOUBLE" default="0.21052631735801697" value="0.2105">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Back Light" T="DOUBLE" default="0.4460562467575073" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Front Light" T="DOUBLE" default="0" value="0.9">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Light Angle" T="DOUBLE" default="0.375" value="0.375">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Light Elevation" T="DOUBLE" default="0.47058823704719543" value="0.2941">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="LP01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

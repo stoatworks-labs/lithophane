@@ -24,6 +24,7 @@
 */
 
 #include "Controls.h"
+#include "Diag.h"
 #include "Lithophane.h"
 #include "Plate.h"
 #include "Shaders.h"
@@ -52,6 +53,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 

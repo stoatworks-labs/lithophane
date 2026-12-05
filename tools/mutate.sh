@@ -36,7 +36,7 @@ trap 'rm -rf "$WORK"' EXIT
 MUTANTS=(
 	"source/Shaders.cpp|/ 1.055, vec3( 2.4 ) );|/ 1.055, vec3( 2.5 ) );|--attenuation|GLSL: the sRGB decode's exponent 2.5, 4 -> 5"
 	"source/Shaders.cpp|vec3( 1.0 / 2.4 ) ) - 0.055;|vec3( 1.0 / 2.4 ) ) - 0.065;|--attenuation|GLSL: the sRGB encode's offset 0.065, 5 -> 6"
-	"source/Shaders.cpp|		lin *= src.a;|		lin /= src.a;|--alpha|GLSL: the clip's light divided by its alpha, * -> /"
+	"source/Shaders.cpp|vec3( max( src.a, 0.0 ) ) ) );|vec3( max( src.a, 1.0 ) ) ) );|--alpha|GLSL: the carved colour not held to its alpha, 0 -> 1"
 	"source/Shaders.cpp|vec4( 0.0 ), isNaN );|vec4( 1.0 ), isNaN );|--robust|GLSL: a NaN read as 1, not 0, 0 -> 1"
 	"source/Shaders.cpp|vec3( 0.299, 0.587, 0.114 ) ) ) * Span;|vec3( 0.299, 0.687, 0.114 ) ) ) * Span;|--attenuation|GLSL: Linear Depth's luma weights green 0.687, 5 -> 6"
 	"source/Shaders.cpp|d         = Thin - log(|d         = Thin + log(|--attenuation|GLSL: Linear Light's thickness the wrong way, - -> +"
@@ -66,7 +66,7 @@ MUTANTS=(
 	"source/Shaders.cpp|( KmK + 2.0 * KmS ) );|( KmK + 3.0 * KmS ) );|--front|GLSL: Kubelka-Munk's kappa with 3 S, 2 -> 3"
 	"source/Shaders.cpp|kappa / tanh( kappa * d )|kappa * tanh( kappa * d )|--front|GLSL: Kubelka-Munk's coth as tanh, / -> *"
 	"source/Shaders.cpp|AlphaModel == 1 ? a : 1.0;|AlphaModel == 1 ? a : 0.0;|--alpha|GLSL: the plate transparent, 1 -> 0"
-	"source/Shaders.cpp|src.rgb * a * ( 1.0 - m )|src.rgb * a * ( 2.0 - m )|--alpha|GLSL: the clip's share at Mix m 2 - m, 1 -> 2"
+	"source/Shaders.cpp|clipC * ( 1.0 - m )|clipC * ( 2.0 - m )|--alpha|GLSL: the clip's share at Mix m 2 - m, 1 -> 2"
 	"source/Shaders.cpp|if( MixAmount <= 0.0 )|if( MixAmount <= 0.5 )|--alpha|GLSL: the clip handed through up to Mix 0.5, 0 -> 5"
 	"source/Plate.cpp|4.0 * k * k / 3.0|4.0 * k * k / 2.0|--model|C++: sigma_a from k with 4 k^2 / 2, 3 -> 2"
 	"source/Plate.cpp|const double A = ( 1.0 + m.Fdr )|const double A = ( 2.0 + m.Fdr )|--blur|C++: the boundary's A with 2 + F_dr, 1 -> 2"

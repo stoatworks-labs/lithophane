@@ -1,5 +1,7 @@
 #include "Lithophane.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -55,10 +57,23 @@ void uploadData( GLuint texture, int width, int height, const float* texels )
 } // namespace
 
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount, "the About run no longer matches StoatworksAbout.h" );
+static_assert( kUnitsUsed == SavedGLState::kUnits, "ScopedGLState saves the units the passes bind" );
 static_assert( plate::kMaxGroups == shaders::kMaxLevels, "the composite reads one texture per group" );
 static_assert( plate::kMaxGroupScales == MultiTarget::kMaxTargets, "a group's scales are one render target each" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	lithophane::diag::init();
+	lithophane::diag::info( message );
+}
+} // namespace
+
 LithophanePlugin::LithophanePlugin()
 {
 	SetMinInputs( 1 );
@@ -95,6 +110,10 @@ LithophanePlugin::LithophanePlugin()
 	}
 	for( FFUInt32 i = PT_ABOUT_TEXT; i < PT_COUNT; ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
@@ -113,7 +132,20 @@ GLint LithophanePlugin::where( const FFGLShader& shader, const char* name )
 //---------------------------------------------------------------------------
 FFResult LithophanePlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Compiling and making the vertex array and table texture move the host's
+	//program, vertex array, buffers and texture bindings: put back, as in
+	//ProcessOpenGL.
+	ScopedGLState restore;
+	restore.restoreOnExit = !hooks.leakGLState;
+
 	diag::init();
+
+	//Every material's fitted table, here rather than on the first frame that
+	//reads it: a fit is ~70 ms of CPU, and on the render thread it was a
+	//dropped run of frames the first time each Material was chosen, live.
+	//Once per process (TableFor keeps them); synchronous, no thread.
+	for( int m = 0; m < kMaterialCount; ++m )
+		(void)plate::TableFor( m );
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
 
@@ -437,6 +469,9 @@ FFResult LithophanePlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult LithophanePlugin::DeInitGL()
 {
+	ScopedGLState restore;
+	restore.restoreOnExit = !hooks.leakGLState;
+
 	uniformCache.clear();
 	for( FFGLShader* s : { &carveShader, &spreadShader, &passShader, &compositeShader } )
 		s->FreeGLResources();
