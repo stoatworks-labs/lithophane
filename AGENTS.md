@@ -13,7 +13,7 @@ Public at github.com/stoatworks-labs/lithophane, released at **v0.1.0** on 2026-
 InitGL, puts back all of the host's GL state, makes the log folder with mkdir(2) and adds six
 Arena-native presets (*Resolume's habits, found for v0.1.1* and *Arena-native presets*,
 below). On macOS Resolume has only driven v0.1.1 through its REST API (the presets); v0.1.1
-on Windows: WINDOWS_PENDING.
+on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 ## The idea
 
@@ -305,7 +305,7 @@ front-lit plate.
 In Resolume (2026-12-05, v0.1.1): Arena 7.29 on this Mac over REST loaded it, listed all six
 Arena presets and recalled each exactly (`arena_presets.py check`), and drew each as a still on
 a test picture (`arena_presets.py shots`, a contact sheet); none was watched moving. v0.1.1 on
-Windows: WINDOWS_PENDING.
+Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 In Resolume (2026-11-18, v0.1.0): the Arena gate on win-lab (7.27.1, llvmpipe) passed 9 of 9,
 all 12 valued controls live, with the three front-light controls held front-lit

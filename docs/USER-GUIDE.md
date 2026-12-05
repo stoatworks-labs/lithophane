@@ -44,7 +44,7 @@ Resolume's demo clips, which are darker than this card). Black is the thickest p
 > loaded on a Mac (7.29.0) and on Windows (7.27.1, software rendering), with every control as
 > declared, and every control changed Arena's picture. v0.1.1 has been loaded in Arena 7.29 on
 > a Mac, where its six presets were listed, recalled exactly and each drawn as a still on a
-> test picture; v0.1.1 on Windows: WINDOWS_PENDING. All of that was over still pictures:
+> test picture; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none. All of that was over still pictures:
 > it hasn't been through a show, and **it has never been compared with a real lithophane.**
 > White PLA's numbers, the way light crosses between thick and thin columns, and which face
 > is carved are **chosen**, not measured. **Try it on a spare layer first**, and shout if
@@ -353,7 +353,7 @@ been timed inside Resolume.
 - **Tried in Resolume on a test card only.** v0.1.0 loads and renders in Resolume Arena 7.29.0
   on a Mac and 7.27.1 on Windows (software rendering, no GPU), and every control changed the
   picture. v0.1.1 has loaded in Arena 7.29 on a Mac, its presets recalled and drawn as stills;
-  v0.1.1 on Windows: WINDOWS_PENDING. It hasn't been through a show, with real footage, or
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none. It hasn't been through a show, with real footage, or
   timed inside Resolume.
 - **The first Lithophane takes about 0.2 s to start**, once per Resolume session, while it
   fits all four materials' blurs. After that, adding one or changing Material costs nothing

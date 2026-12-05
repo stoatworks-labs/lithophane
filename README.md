@@ -19,7 +19,7 @@
 > column approximation and the front lamp's default direction are **chosen**, not measured:
 > see [Status](#status). Those Resolume results are v0.1.0's. v0.1.1 has been loaded in Arena
 > 7.29 on a Mac over its REST API only: its six presets listed, recalled exactly and drawn as
-> stills on a test picture. v0.1.1 on Windows: WINDOWS_PENDING.
+> stills on a test picture. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 The clip carved into a backlit porcelain plate, for [Resolume](https://resolume.com) Arena and
 Avenue: an FFGL effect, **SW Lithophane**.
@@ -169,7 +169,7 @@ Resolume's own menu.
 - **v0.1.1, macOS, Arena 7.29** on Apple Silicon, over REST: it loads, all six presets appear
   in Resolume's menu and each recalls exactly, and each was drawn there as a still on a test
   picture (never watched moving). Nothing more has been tried with v0.1.1 in Resolume.
-- **v0.1.1 on Windows:** WINDOWS_PENDING.
+- **v0.1.1 on Windows:** Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none.
 
 The rest of this section is v0.1.0's.
 
